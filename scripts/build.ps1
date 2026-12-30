@@ -48,6 +48,9 @@ $W8a8DirectPackPatch = Join-Path $Root 'patches\glimmer-w8a8-direct-pack.patch'
 $W8a8DirectPackPatchSha = '7b5ebf4006e649613041bd805d6edbd982071231a0aff796e8bf17a069d4da3b'
 $SfxLongPromptPatch = Join-Path $Root 'patches\glimmer-sfx-long-prompt.patch'
 $SfxLongPromptPatchSha = 'eeb5c75d78980d2ee3d08bd3348720bd4a7649bb630ea13a3d6740cdb3eb557b'
+# ggml-org/llama.cpp#35191 (94b62ab), parser only, after the v0.8.3 patch chain.
+$MusePegPatch = Join-Path $PSScriptRoot 'llama.cpp-35191.patch'
+$MusePegPatchSha = '4102197421b06328e6b6e49850458d3cbe830c65aec0438bcf2108b5ada22303'
 $Downloads = Join-Path $Root 'downloads'
 $Source = Join-Path $Root 'llama.cpp'
 if (-not $BuildDir) { $BuildDir = Join-Path $Source 'build' }
@@ -159,6 +162,7 @@ if ($gotW8a8DirectPack -ne $W8a8DirectPackPatchSha) { throw "glimmer-w8a8-direct
 if (-not (Test-Path -LiteralPath $SfxLongPromptPatch)) { throw "missing glimmer-sfx-long-prompt.patch: $SfxLongPromptPatch" }
 $gotSfxLongPrompt = Get-FileSha256 $SfxLongPromptPatch
 if ($gotSfxLongPrompt -ne $SfxLongPromptPatchSha) { throw "glimmer-sfx-long-prompt.patch SHA-256 mismatch: expected $SfxLongPromptPatchSha got $gotSfxLongPrompt" }
+if ((Get-FileSha256 $MusePegPatch) -ne $MusePegPatchSha) { throw 'llama.cpp-35191.patch SHA-256 mismatch' }
 
 $needExtract = $ForceReextract -or -not (Test-Path (Join-Path $Source 'src\llama-q4u.h'))
 if ($needExtract) {
@@ -301,6 +305,12 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host '[build] applying glimmer-sfx-long-prompt.patch...'
     & git -C $Source apply --whitespace=error-all $SfxLongPromptPatch
     if ($LASTEXITCODE -ne 0) { throw 'glimmer-sfx-long-prompt.patch failed to apply' }
+}
+& git -C $Source apply --reverse --check --quiet $MusePegPatch 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host '[build] applying llama.cpp #35191 (Muse PEG)...'
+    & git -C $Source apply --whitespace=error-all $MusePegPatch
+    if ($LASTEXITCODE -ne 0) { throw 'llama.cpp-35191.patch failed to apply' }
 }
 if (-not (Select-String -LiteralPath (Join-Path $Source 'tools\server\server-context.cpp') -Pattern 'has_prefix_cells' -Quiet)) { throw 'v0.7.3 has_prefix_cells marker missing after patch: tools\server\server-context.cpp' }
 if (-not (Select-String -LiteralPath (Join-Path $Source 'tools\mtmd\mtmd.cpp') -Pattern 'zero-fallback' -Quiet)) { throw 'v0.7.0 zero-fallback marker missing after patch: tools\mtmd\mtmd.cpp' }
