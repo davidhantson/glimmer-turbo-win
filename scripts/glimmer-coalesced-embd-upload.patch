@@ -1,0 +1,32 @@
+diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
+index af6f37f..fb6df6d 100644
+--- a/src/llama-graph.cpp
++++ b/src/llama-graph.cpp
+@@ -217,10 +217,24 @@ static llm_attn_mask build_attn_inp_attn_mask(
+ 
+ void llm_graph_input_embd::set_input(const llama_ubatch * ubatch) {
+     if (tok_rows) {
+-        for (int32_t i = 0; i < (int32_t) ubatch->n_tokens; ++i) {
+-            ggml_backend_tensor_set(tok_rows, (const char *) tok_embd->data + ubatch->token[i]*tok_embd->nb[1], i*tok_rows->nb[1], tok_rows->nb[1]);
+-            ggml_backend_tensor_set(tok_idxs, &i, i*sizeof(i), sizeof(i));
++        // Batch all token rows and indices into two contiguous H2D transfers instead of 2*n_tokens synchronous round-trips
++        const int32_t n = (int32_t) ubatch->n_tokens;
++        if (n == 0) {
++            return;
++        }
++        const size_t row_bytes = tok_rows->nb[1];
++        static thread_local std::vector<char> row_buf;
++        static thread_local std::vector<int32_t> idx_buf;
++        row_buf.resize((size_t) n * row_bytes);
++        idx_buf.resize((size_t) n);
++        const char * src_base = (const char *) tok_embd->data;
++        const size_t src_stride = tok_embd->nb[1];
++        for (int32_t i = 0; i < n; ++i) {
++            std::memcpy(row_buf.data() + (size_t) i * row_bytes, src_base + (size_t) ubatch->token[i] * src_stride, row_bytes);
++            idx_buf[i] = i;
+         }
++        ggml_backend_tensor_set(tok_rows, row_buf.data(), 0, (size_t) n * row_bytes);
++        ggml_backend_tensor_set(tok_idxs, idx_buf.data(), 0, (size_t) n * sizeof(int32_t));
+         return;
+     }
+ 

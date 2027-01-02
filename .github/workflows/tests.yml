@@ -106,6 +106,11 @@ jobs:
             & git -C $stage apply $ws $pp
             if ($LASTEXITCODE -ne 0) { throw "git apply failed: $p" }
           }
+          foreach ($p in @('llama.cpp-35191.patch', 'glimmer-coalesced-embd-upload.patch')) {
+            $pp = Join-Path $env:GITHUB_WORKSPACE "scripts/$p"
+            & git -C $stage apply --whitespace=error-all $pp
+            if ($LASTEXITCODE -ne 0) { throw "git apply failed: $p" }
+          }
           $checks = @(
             @('common/spec-ze.h','common_ze_exp_race_draw'),
             @('common/spec-dfork-pmi.h','common_pmi_rescore_row'),
@@ -136,7 +141,7 @@ jobs:
               throw "missing marker $($c[1]) in $($c[0])"
             }
           }
-          Write-Host 'PATCH_CHAIN_OK: 17 patches applied; v0.6.0, v0.7.x, and v0.8.x markers verified'
+          Write-Host 'PATCH_CHAIN_OK: 17 release patches and two Windows backports applied; v0.6.0, v0.7.x, and v0.8.x markers verified'
 
   linux-scripts:
     needs: changes
